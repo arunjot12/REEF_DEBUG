@@ -92,7 +92,7 @@ impl GenericTransaction {
 		}
 
 		let Some(gas) = self.gas else {
-			log::debug!(target: LOG_TARGET, "No gas provided");
+			log::info!(target: LOG_TARGET, "No gas provided");
 			return Err(InvalidTransaction::Call);
 		};
 
@@ -100,12 +100,12 @@ impl GenericTransaction {
 		// Because all callers of `into_call` will prepare `tx` that way. Some of the subsequent
 		// logic will not work correctly anymore if we change that assumption.
 		let Some(effective_gas_price) = self.gas_price else {
-			log::debug!(target: LOG_TARGET, "No gas_price provided.");
+			log::info!(target: LOG_TARGET, "No gas_price provided.");
 			return Err(InvalidTransaction::Payment);
 		};
 
 		if effective_gas_price < base_fee {
-			log::debug!(
+			log::info!(
 				target: LOG_TARGET,
 				"Specified gas_price is too low. effective_gas_price={effective_gas_price} base_fee={base_fee}"
 			);
@@ -198,13 +198,32 @@ impl GenericTransaction {
 		let eth_fee =
 			effective_gas_price.saturating_mul(gas) / <T as Config>::NativeToEthRatio::get();
 
+		log::info!(
+		target: LOG_TARGET,
+		"ETH fee calculated: effective_gas_price={:?}, gas={:?}, native_to_eth_ratio={:?}, eth_fee={:?}",
+		effective_gas_price,
+		gas,
+		<T as Config>::NativeToEthRatio::get(),
+		eth_fee
+	);
+	
+
 		let weight_limit = {
 			let fixed_fee = <T as Config>::FeeInfo::fixed_fee(encoded_len as u32);
 			let info = <T as Config>::FeeInfo::dispatch_info(&call);
 
+			log::info!(
+		target: LOG_TARGET,
+		"Fee breakdown: fixed_fee={:?}, encoded_len={:?}, call_weight={:?}",
+		fixed_fee,
+		encoded_len,
+		info.total_weight(),
+	);
+
 			let remaining_fee = {
 				let adjusted = eth_fee.checked_sub(fixed_fee.into()).ok_or_else(|| {
-				log::debug!(target: LOG_TARGET, "Not enough gas supplied to cover base and len fee. eth_fee={eth_fee:?} fixed_fee={fixed_fee:?}");
+
+				log::info!(target: LOG_TARGET, "Not enough gas supplied to cover base and len fee. eth_fee={eth_fee:?} fixed_fee={fixed_fee:?}");
 				InvalidTransaction::Payment
 			})?;
 
@@ -218,7 +237,7 @@ impl GenericTransaction {
 			let remaining_fee_weight = <T as Config>::FeeInfo::fee_to_weight(remaining_fee);
 			let weight_limit = remaining_fee_weight
 			.checked_sub(&info.total_weight()).ok_or_else(|| {
-			log::debug!(target: LOG_TARGET, "Not enough gas supplied to cover the weight ({:?}) of the extrinsic. remaining_fee_weight: {remaining_fee_weight:?}", info.total_weight(),);
+			log::info!(target: LOG_TARGET, "Not enough gas supplied to cover the weight ({:?}) of the extrinsic. remaining_fee_weight: {remaining_fee_weight:?}", info.total_weight(),);
 			InvalidTransaction::Payment
 		})?;
 
@@ -238,12 +257,15 @@ impl GenericTransaction {
 
 		// the overall fee of the extrinsic including the gas limit
 		let tx_fee = <T as Config>::FeeInfo::tx_fee(encoded_len, &call);
+		log::info!("TX FEE IS {:?}",tx_fee);
 
 		// the leftover we make available to the deposit collection system
 		let storage_deposit = eth_fee.checked_sub(tx_fee.into()).ok_or_else(|| {
 		log::error!(target: LOG_TARGET, "The eth_fee={eth_fee:?} is smaller than the tx_fee={tx_fee:?}. This is a bug.");
 		InvalidTransaction::Payment
 	})?.saturated_into();
+
+		log::info!("storage_deposit IS {:?}",storage_deposit);
 
 		Ok(CallInfo {
 			call,

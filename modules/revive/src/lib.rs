@@ -2164,13 +2164,31 @@ impl<T: Config> Pallet<T> {
 
 	/// Get the base gas price.
 	pub fn evm_base_fee() -> U256 {
-		let gas_scale = <T as Config>::GasScale::get();
-		let multiplier = T::FeeInfo::next_fee_multiplier();
-		multiplier
-			.saturating_mul_int::<u128>(T::NativeToEthRatio::get().into())
-			.saturating_mul(gas_scale.saturated_into())
-			.into()
-	}
+	let gas_scale = <T as Config>::GasScale::get();
+	let multiplier = T::FeeInfo::next_fee_multiplier();
+	let native_to_eth = T::NativeToEthRatio::get();
+
+	log::info!(
+		target: LOG_TARGET,
+		"Calculating EVM base fee: multiplier={:?}, native_to_eth_ratio={:?}, gas_scale={:?}",
+		multiplier,
+		native_to_eth,
+		gas_scale
+	);
+
+	let base_fee = multiplier
+		.saturating_mul_int::<u128>(native_to_eth.into())
+		.saturating_mul(gas_scale.saturated_into())
+		.into();
+
+	log::info!(
+		target: LOG_TARGET,
+		"EVM base fee computed: base_fee={:?}",
+		base_fee
+	);
+
+	base_fee
+}
 
 	/// Build an EVM tracer from the given tracer type.
 	pub fn evm_tracer(tracer_type: TracerType) -> Tracer<T>

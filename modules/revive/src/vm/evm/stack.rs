@@ -89,6 +89,7 @@ impl<T: Config> Stack<T> {
 	/// Pop multiple values from the stack
 	pub fn popn<const N: usize>(&mut self) -> ControlFlow<Halt, [U256; N]> {
 		if self.stack.len() < N {
+			log::info!("STACK stack");
 			return ControlFlow::Break(Error::<T>::StackUnderflow.into());
 		}
 
@@ -106,6 +107,7 @@ impl<T: Config> Stack<T> {
 	/// This is used for operations that pop some values and modify the top of the stack
 	pub fn popn_top<const N: usize>(&mut self) -> ControlFlow<Halt, ([U256; N], &mut U256)> {
 		if self.stack.len() < N + 1 {
+			log::info!("STACK popn_top");
 			return ControlFlow::Break(Error::<T>::StackUnderflow.into());
 		}
 
@@ -127,6 +129,7 @@ impl<T: Config> Stack<T> {
 	/// Duplicate the Nth item from the top and push it onto the stack
 	pub fn dup(&mut self, n: usize) -> ControlFlow<Halt> {
 		if n == 0 || n > self.stack.len() {
+			log::info!("STACK dup");
 			return ControlFlow::Break(Error::<T>::StackUnderflow.into());
 		}
 		if self.stack.len() >= (EVM_STACK_LIMIT as usize) {
@@ -143,6 +146,7 @@ impl<T: Config> Stack<T> {
 	pub fn exchange(&mut self, i: usize, j: usize) -> ControlFlow<Halt> {
 		let len = self.stack.len();
 		if i >= len || j >= len {
+			log::info!("STACK exchange len");
 			return ControlFlow::Break(Error::<T>::StackUnderflow.into());
 		}
 

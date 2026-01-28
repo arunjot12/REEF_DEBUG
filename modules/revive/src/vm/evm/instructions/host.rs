@@ -239,6 +239,7 @@ pub fn log<'ext, const N: usize, E: Ext>(
 		interpreter.memory.slice(offset..offset + len).to_vec()
 	};
 	if interpreter.stack.len() < N {
+		log::info!("STACK LENNNNNN");
 		return ControlFlow::Break(Error::<E::T>::StackUnderflow.into());
 	}
 	let topics = interpreter.stack.popn::<N>()?;

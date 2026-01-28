@@ -41,6 +41,7 @@ use frame_support::{
 
 // FRAME System
 use frame_support::weights::constants::WEIGHT_REF_TIME_PER_SECOND;
+use frame_support::pallet_prelude::One;
 use frame_system::{
     ensure_root, EnsureRoot, EnsureRootWithSuccess, EnsureSigned, EnsureWithSuccess,
 };
@@ -301,7 +302,7 @@ pub const VERSION: RuntimeVersion = RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("reef"),
     impl_name: alloc::borrow::Cow::Borrowed("reef"),
     authoring_version: 1,
-    spec_version: 14,
+    spec_version: 23,
     impl_version: 11,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 2,
@@ -409,7 +410,7 @@ impl pallet_session::Config for Runtime {
 
 parameter_types! {
     pub const DepositPerItem: Balance = deposit(1, 0);
-    pub const DepositPerByte: Balance = deposit(0, 1);
+     pub const DepositPerByte: Balance = deposit(0,1);
     pub const DefaultDepositLimit: Balance = deposit(1024, 1024 * 1024);
     pub CodeHashLockupDepositPercent: Perbill = Perbill::from_percent(30);
     pub const DepositPerChildTrieItem: Balance = deposit(1, 0) / 100;
@@ -426,7 +427,7 @@ impl pallet_revive::Config for Runtime {
 	type DepositPerItem = DepositPerItem;
 	type DepositPerChildTrieItem = DepositPerChildTrieItem;
 	type DepositPerByte = DepositPerByte;
-	type WeightInfo = pallet_revive::weights::SubstrateWeight<Self>;
+	type WeightInfo = ();
 	type Precompiles =
 		(ERC20<Self, InlineIdConfig<0x1>, Instance1>, ERC20<Self, InlineIdConfig<0x2>, Instance2>);
 	type AddressMapper = pallet_revive::AccountId32Mapper<Self>;
@@ -437,14 +438,14 @@ impl pallet_revive::Config for Runtime {
 	type InstantiateOrigin = EnsureSigned<Self::AccountId>;
 	type RuntimeHoldReason = RuntimeHoldReason;
 	type CodeHashLockupDepositPercent = CodeHashLockupDepositPercent;
-	type ChainId = ConstU64<13939>;
+	type ChainId = ConstU64<13420>;
 	type NativeToEthRatio = ConstU32<1>; // 10^(18 - 12) Eth is 10^18, Native is 10^12.
 	type FindAuthor = <Runtime as pallet_authorship::Config>::FindAuthor;
 	type AllowEVMBytecode = ConstBool<true>;
 	type FeeInfo = pallet_revive::evm::fees::Info<Address, Signature, EthExtraImpl>;
 	type MaxEthExtrinsicWeight = MaxEthExtrinsicWeight;
 	type DebugEnabled = ConstBool<false>;
-    type GasScale = ConstU32<50000_000>;
+    type GasScale = ConstU32<500_000>;
 }
 
 parameter_types! {
@@ -953,7 +954,8 @@ parameter_types! {
 }
 
 parameter_types! {
-    pub const TransactionByteFee: Balance = 10 * MILLI_REEF;
+    pub const TransactionByteFee: Balance = 1_000_000_000;
+    pub FeeMultiplier: Multiplier = Multiplier::one();
     pub const TargetBlockFullness: Perquintill = Perquintill::from_percent(25);
     pub AdjustmentVariable: Multiplier = Multiplier::saturating_from_rational(1, 100_000);
     pub MinimumMultiplier:  Multiplier = Multiplier::saturating_from_rational(1, 1_000_000_000 as u128);
@@ -963,20 +965,15 @@ parameter_types! {
 }
 
 #[allow(deprecated)]
+#[derive_impl(pallet_transaction_payment::config_preludes::TestDefaultConfig)]
 impl pallet_transaction_payment::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type OnChargeTransaction = pallet_transaction_payment::FungibleAdapter<Balances, ()>;
-    type OperationalFeeMultiplier = OperationalFeeMultiplier;
+    type OperationalFeeMultiplier = ();
     type WeightToFee = pallet_revive::evm::fees::BlockRatioFee<1, 1, Self, Balance>;
     type LengthToFee = ConstantMultiplier<Balance,TransactionByteFee>;
-    type FeeMultiplierUpdate = SubstrateTargetedFeeAdjustment<
-        Self,
-        TargetBlockFullness,
-        AdjustmentVariable,
-        MinimumMultiplier,
-        MaximumMultiplier,
-    >;
-    type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
+    type FeeMultiplierUpdate = pallet_transaction_payment::ConstFeeMultiplier<FeeMultiplier>;
+    // type WeightInfo = pallet_transaction_payment::weights::SubstrateWeight<Runtime>;
 }
 
 impl module_transaction_payment::Config for Runtime {
@@ -1093,7 +1090,7 @@ impl pallet_assets_freezer::Config<AssetsFreezerInstance> for Runtime {
 parameter_types! {
     // note: if we add other native tokens (RUSD) we have to set native
     // existential deposit to 0 or check for other tokens on account pruning
-    pub const NativeTokenExistentialDeposit: Balance =       1;
+    pub const NativeTokenExistentialDeposit: Balance =       CENTS;
     pub const MaxNativeTokenExistentialDeposit: Balance = 1000 * REEF;
     pub const MaxLocks: u32 = 50;
     pub const MaxReserves: u32 = ReserveIdentifier::Count as u32;
@@ -2037,10 +2034,7 @@ pub type TxExtension = (
     frame_system::CheckEra<Runtime>,
     frame_system::CheckNonce<Runtime>,
     frame_system::CheckWeight<Runtime>,
-    pallet_skip_feeless_payment::SkipCheckIfFeeless<
-		Runtime,
-		pallet_asset_conversion_tx_payment::ChargeAssetTxPayment<Runtime>,
-	>,
+    pallet_transaction_payment::ChargeTransactionPayment<Runtime>,
     pallet_revive::evm::tx_extension::SetOrigin<Runtime>,
 	frame_system::WeightReclaim<Runtime>,
     module_evm::SetEvmOrigin<Runtime>,
@@ -2061,8 +2055,7 @@ impl EthExtra for EthExtraImpl {
             frame_system::CheckEra::from(crate::generic::Era::Immortal),
             frame_system::CheckNonce::<Runtime>::from(nonce),
             frame_system::CheckWeight::<Runtime>::new(),
-            pallet_asset_conversion_tx_payment::ChargeAssetTxPayment::<Runtime>::from(tip, None)
-				.into(),
+            pallet_transaction_payment::ChargeTransactionPayment::<Runtime>::from(tip),
             pallet_revive::evm::tx_extension::SetOrigin::<Runtime>::new_from_eth_transaction(),
 			frame_system::WeightReclaim::<Runtime>::new(),
             module_evm::SetEvmOrigin::<Runtime>::new(),
@@ -2147,11 +2140,7 @@ where
             frame_system::CheckEra::<Runtime>::from(generic::Era::mortal(period, current_block)),
             frame_system::CheckNonce::<Runtime>::from(nonce),
             frame_system::CheckWeight::<Runtime>::new(),
-            pallet_skip_feeless_payment::SkipCheckIfFeeless::from(
-				pallet_asset_conversion_tx_payment::ChargeAssetTxPayment::<Runtime>::from(
-					tip, None,
-				),
-			),
+            pallet_transaction_payment::ChargeTransactionPayment::<Runtime>::from(tip),
             pallet_revive::evm::tx_extension::SetOrigin::<Runtime>::default(),
 			frame_system::WeightReclaim::<Runtime>::new(),
             module_evm::SetEvmOrigin::<Runtime>::new(),
